@@ -1,26 +1,175 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --surface-paper: #f7f5f0;
+  --surface-card: #ffffff;
+  --surface-map: #eae7e1;
+  --ink-primary: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --line-hairline: #e2ddd3;
+  --line-strong: #cfc8bc;
+  --accent-shallot: #8f2d2d;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--surface-paper);
+  color: var(--ink-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Scrollbar tipis untuk panel daftar wilayah */
+.editorial-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d6d0c4 transparent;
+}
+
+.editorial-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.editorial-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.editorial-scroll::-webkit-scrollbar-thumb {
+  background-color: #d6d0c4;
+  border-radius: 9999px;
+}
+
+.editorial-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #a8a29e;
+}
+
+/* Penyesuaian kanvas dan kontrol bawaan Leaflet agar bergaya atlas */
+.leaflet-container {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  background-color: var(--surface-map);
+  color: var(--ink-primary);
+}
+
+.leaflet-interactive:focus {
+  outline: none;
+}
+
+.leaflet-bar {
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08) !important;
+  overflow: hidden;
+}
+
+.leaflet-bar a {
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 29px !important;
+  background-color: #faf9f6 !important;
+  color: var(--ink-primary) !important;
+  border-bottom-color: var(--line-hairline) !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+}
+
+.leaflet-bar a:hover {
+  background-color: #efeae0 !important;
+  color: #0c0a09 !important;
+}
+
+.leaflet-control-scale-line {
+  border-color: #57534e !important;
+  border-width: 0 1px 1.5px 1px !important;
+  background: rgba(247, 245, 240, 0.88) !important;
+  color: var(--ink-primary) !important;
+  font-family: var(--font-mono), ui-monospace, monospace !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.02em;
+  padding: 1px 5px !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(247, 245, 240, 0.84) !important;
+  color: #57534e !important;
+  font-size: 10px !important;
+  padding: 1px 6px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #44403c !important;
+}
+
+/* Popup detail bergaya catatan tabel publikasi */
+.lampung-detail-popup .leaflet-popup-content-wrapper {
+  background-color: #ffffff;
+  color: var(--ink-primary);
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    0 8px 24px -6px rgba(28, 25, 23, 0.18),
+    0 2px 6px -2px rgba(28, 25, 23, 0.08);
+  padding: 0;
+}
+
+.lampung-detail-popup .leaflet-popup-tip {
+  background-color: #ffffff;
+  box-shadow: none;
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.lampung-detail-popup .leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.lampung-detail-popup .leaflet-popup-close-button {
+  color: #78716c !important;
+  font-size: 18px !important;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 3px 4px 0 0 !important;
+}
+
+.lampung-detail-popup .leaflet-popup-close-button:hover {
+  color: var(--ink-primary) !important;
+}
+
+/* Anotasi label kabupaten/kota bergaya kartografi cetak */
+.map-region-label-wrapper {
+  background: transparent;
+  border: none;
+  pointer-events: none;
+}
+
+.map-region-label {
+  position: relative;
+  display: inline-block;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  text-align: center;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  color: #1c1917;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  user-select: none;
+  text-shadow:
+    -1px -1px 0 rgba(250, 249, 246, 0.94),
+    1px -1px 0 rgba(250, 249, 246, 0.94),
+    -1px 1px 0 rgba(250, 249, 246, 0.94),
+    1px 1px 0 rgba(250, 249, 246, 0.94),
+    0 0 3px rgba(250, 249, 246, 0.96);
+}
+
+.map-region-label--compact {
+  font-size: 9.5px;
+  line-height: 1.1;
+}
+
+.map-region-label--normal {
+  font-size: 11px;
+  line-height: 1.15;
 }
