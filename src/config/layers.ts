@@ -1,191 +1,257 @@
 import type {
   BasemapConfig,
   BasemapId,
-  ChoroplethSpecialStyle,
-  KesesuaianKelasConfig,
-  ThesisFeatureFlags,
-  ThesisLayerSlotConfig,
+  MapMode,
+  MapModeMeta,
+  ProportionalSymbolConfig,
+  SuitabilityClass,
+  ThesisLayerSlot,
 } from "@/types/webgis";
 
-const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? "";
-export const APP_BASE_PATH =
-  rawBasePath && !rawBasePath.startsWith("/") ? `/${rawBasePath}` : rawBasePath;
-
-export function withBasePath(relativePath: string): string {
-  const cleanPath = relativePath.startsWith("/")
-    ? relativePath
-    : `/${relativePath}`;
-  return `${APP_BASE_PATH}${cleanPath}`;
-}
-
-export const DATA_URLS = {
-  kabKotaGeoJson: withBasePath("/data/lampung_kabkota.geojson"),
-  produksiCsv: withBasePath("/data/produksi_bawang_merah.csv"),
-  // Slot data opsional untuk fase skripsi
-  batasDesaGeoJson: withBasePath("/data/lampung_desa.geojson"),
-  kesesuaianKabKotaCsv: withBasePath("/data/kesesuaian_lahan_kabkota.csv"),
-  kesesuaianOverlayGeoJson: withBasePath(
-    "/data/kesesuaian_lahan_bawang_merah.geojson",
-  ),
+/** Path relatif agar aman di Vercel maupun GitHub Pages (static export). */
+export const DATA_PATHS = {
+  geojson: "./data/lampung_kabkota.geojson",
+  csv: "./data/produksi_bawang_merah.csv",
 } as const;
 
-export const LAMPUNG_MAP_VIEW = {
-  center: [-4.85, 105.1] as [number, number],
+/** Pengaturan awal kamera peta Provinsi Lampung. */
+export const MAP_DEFAULTS = {
+  center: [-4.85, 105.05] as [number, number],
   zoom: 8,
   minZoom: 7,
-  maxZoom: 16,
-  fitBoundsPadding: [28, 28] as [number, number],
+  maxZoom: 13,
+} as const;
+
+export const DEFAULT_BASEMAP_ID: BasemapId = "esri-gray";
+
+/** Urutan tampilan tab mode peta di panel kiri. */
+export const MAP_MODE_ORDER: readonly MapMode[] = [
+  "nominal",
+  "produksi",
+  "produktivitas",
+] as const;
+
+/** Metadata kartografi 3 mode peta (sinkron dengan 3 Map Themes QGIS). */
+export const MAP_MODES: Record<MapMode, MapModeMeta> = {
+  nominal: {
+    id: "nominal",
+    index: "01",
+    tabLabel: "Nominal",
+    title: "Administrasi Wilayah",
+    subtitle: "Identitas 15 kabupaten/kota tanpa tingkatan numerik",
+    skalaData: "Nominal",
+    metodeVisualisasi: "Kategorikal (15 Warna)",
+    unit: null,
+    description:
+      "Data nominal bersifat kualitatif dan hanya membedakan identitas tiap wilayah dengan 15 rona setara tanpa gradasi.",
+  },
+  produksi: {
+    id: "produksi",
+    index: "02",
+    tabLabel: "Produksi",
+    title: "Produksi Bawang Merah",
+    subtitle: "Total produksi tahunan per kabupaten/kota (ton)",
+    skalaData: "Rasio Absolut",
+    metodeVisualisasi: "Simbol Proporsional (Luas)",
+    unit: "ton",
+    description:
+      "Total produksi (ton) adalah data rasio absolut, sehingga divisualisasikan dengan lingkaran proporsional berbasis luas (r ∝ √nilai) di atas poligon netral.",
+  },
+  produktivitas: {
+    id: "produktivitas",
+    index: "03",
+    tabLabel: "Produktivitas",
+    title: "Produktivitas Bawang Merah",
+    subtitle: "Rasio produksi terhadap luas panen (ton/ha)",
+    skalaData: "Rasio Relatif",
+    metodeVisualisasi: "Choropleth Sekuensial (YlGn)",
+    unit: "ton/ha",
+    description:
+      "Produktivitas (produksi ÷ luas panen) merupakan data rasio relatif ternormalisasi per hektare, sah dipetakan memakai choropleth gradasi.",
+    classificationNote:
+      "4 kelas Natural Breaks (Jenks) pada wilayah berproduksi",
+  },
 };
 
-export const DEFAULT_BASEMAP_ID: BasemapId = "carto_light";
-
+/** Tiga peta dasar bebas API key (tanpa watermark CARTO). */
 export const BASEMAPS: Record<BasemapId, BasemapConfig> = {
-  carto_light: {
-    id: "carto_light",
-    name: "Esri Light Gray (Terang)",
-    shortName: "Esri Light",
+  "esri-gray": {
+    id: "esri-gray",
+    name: "Esri Light",
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
     attribution: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ",
     maxZoom: 16,
   },
   osm: {
     id: "osm",
-    name: "OpenStreetMap Standar",
-    shortName: "OpenStreetMap",
+    name: "OpenStreetMap",
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     maxZoom: 19,
   },
-};
-
-export const BASEMAP_LIST: BasemapConfig[] = [
-  BASEMAPS.carto_light,
-  BASEMAPS.osm,
-];
-
-/**
- * Palet sekuensial kartografi 5 tingkat bernuansa kulit bawang merah
- * (terracotta lembut hingga burgundy pekat) untuk wilayah berproduksi (> 0 ton).
- */
-export const CHOROPLETH_POSITIVE_PALETTE: string[] = [
-  "#F5DDD1",
-  "#E4A893",
-  "#C96E5A",
-  "#A13D3A",
-  "#661C24",
-];
-
-export const CHOROPLETH_POSITIVE_STROKE = {
-  color: "#FAF9F6",
-  weight: 1.15,
-  fillOpacity: 0.88,
-};
-
-export const CHOROPLETH_HOVER_STYLE = {
-  weight: 2.2,
-  color: "#1C1917",
-  fillOpacity: 0.95,
-};
-
-export const CHOROPLETH_SELECTED_STYLE = {
-  weight: 2.6,
-  color: "#1B3B5F",
-  fillOpacity: 0.95,
+  "atlas-paper": {
+    id: "atlas-paper",
+    name: "Polos",
+    url: null,
+    attribution: "Kanvas Kartografi Polos",
+    maxZoom: 18,
+  },
 };
 
 /**
- * Kontrak visual ketat 0 vs NULL:
- * - zero: abu-abu kertas hangat, border solid (resmi tercatat tidak berproduksi)
- * - null: abu-abu kebiruan, border putus-putus (sel kosong / tidak ada di CSV)
+ * Layer label referensi tambahan untuk Esri Light (bebas API key),
+ * menampilkan nama provinsi tetangga (Sumatera Selatan, Bengkulu, Banten) secara halus.
  */
-export const CHOROPLETH_SPECIAL_STYLES: Record<
-  "zero" | "null",
-  ChoroplethSpecialStyle
-> = {
+export const BASEMAP_REFERENCE_URLS: Partial<Record<BasemapId, string>> = {
+  "esri-gray":
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+};
+
+/**
+ * Mode 1 (Nominal): 15 rona kualitatif setara per kode_kab.
+ * Dirancang agar setiap wilayah yang saling berbatasan memiliki kontras warna yang jelas.
+ */
+export const NOMINAL_COLOR_BY_KODE: Record<string, string> = {
+  "1801": "#A992CF", // Lampung Barat
+  "1802": "#DF94B0", // Tanggamus
+  "1803": "#E08688", // Lampung Selatan
+  "1804": "#7A99C7", // Lampung Timur
+  "1805": "#DCD47E", // Lampung Tengah
+  "1806": "#8FA8DE", // Lampung Utara
+  "1807": "#D9BD7E", // Way Kanan
+  "1808": "#7AC3A7", // Tulang Bawang
+  "1809": "#A6CB8A", // Pesawaran
+  "1810": "#6BC4C9", // Pringsewu
+  "1811": "#8EB8D9", // Mesuji
+  "1812": "#E39A6F", // Tulang Bawang Barat
+  "1813": "#8AC48E", // Pesisir Barat
+  "1871": "#C992C2", // Kota Bandar Lampung
+  "1872": "#B9D47C", // Kota Metro
+};
+
+export const NOMINAL_POLYGON_STYLE = {
+  fillOpacity: 0.78,
+  strokeColor: "#4A4945",
+  strokeWeight: 1.1,
+  fallbackFill: "#D8D6D0",
+} as const;
+
+/**
+ * Aturan warna khusus yang memisahkan tegas 0 (tidak berproduksi) dan NULL (tidak ada data),
+ * konsisten dengan aturan Rule-based QGIS.
+ */
+export const SPECIAL_VALUE_STYLES = {
   zero: {
-    fillColor: "#E6E2DA",
-    strokeColor: "#8C857B",
-    weight: 1.15,
-    fillOpacity: 0.85,
-    label: "0 ton (Tidak berproduksi)",
-    description: "Tercatat resmi sebesar 0 pada data sumber.",
+    fillColor: "#EEEDE9",
+    strokeColor: "#B5B2AA",
+    strokeWeight: 1,
+    fillOpacity: 0.92,
+    dashArray: undefined as string | undefined,
+    labelProduksi: "Tidak berproduksi (0 ton)",
+    labelProduktivitas: "Tidak berproduksi (0 ton/ha)",
   },
-  null: {
-    fillColor: "#D4D9DF",
-    strokeColor: "#475569",
-    weight: 1.4,
-    dashArray: "4 3",
-    fillOpacity: 0.68,
-    label: "Data tidak tersedia (NULL)",
-    description: "Sel kosong atau wilayah tidak ditemukan pada tabel CSV.",
+  nullData: {
+    fillColor: "#D8D6D0",
+    strokeColor: "#6B6963",
+    strokeWeight: 1.1,
+    fillOpacity: 0.88,
+    dashArray: "5 4",
+    label: "Tidak ada data (NULL)",
   },
+} as const;
+
+/**
+ * Mode 2 (Rasio Absolut - Produksi Ton):
+ * Poligon netral + simbol lingkaran merah marun proporsional berbasis luas.
+ */
+export const PROPORTIONAL_SYMBOL_CONFIG: ProportionalSymbolConfig = {
+  fillColor: "#9E2A2B",
+  fillOpacity: 0.72,
+  strokeColor: "#5C1617",
+  strokeWeight: 1.35,
+  minRadiusPx: 5,
+  maxRadiusPx: 30,
+  neutralPolygonFill: "#FAF9F7",
+  neutralPolygonStroke: "#B5B2AA",
 };
+
+/**
+ * Mode 3 (Rasio Relatif - Produktivitas Ton/Ha):
+ * Palet sekuensial 4 kelas ColorBrewer YlGn (identik dengan QGIS R4).
+ */
+export const PRODUCTIVITY_CHOROPLETH_RAMP = [
+  {
+    id: "rendah",
+    tierName: "Rendah",
+    fillColor: "#F7FCB9",
+    strokeColor: "#1B4332",
+  },
+  {
+    id: "sedang",
+    tierName: "Sedang",
+    fillColor: "#ADDD8E",
+    strokeColor: "#1B4332",
+  },
+  {
+    id: "tinggi",
+    tierName: "Tinggi",
+    fillColor: "#41AB5D",
+    strokeColor: "#1B4332",
+  },
+  {
+    id: "sangat-tinggi",
+    tierName: "Sangat Tinggi",
+    fillColor: "#006837",
+    strokeColor: "#0B291C",
+  },
+] as const;
+
+/** Sumber data statis untuk footer sidebar & legenda peta. */
+export const CARTOGRAPHIC_SOURCES = {
+  adminBoundary: "HDX Indonesia COD-AB (EPSG:4326)",
+  statistics: "BPS Prov. Lampung",
+} as const;
 
 /* ============================================================================
- * SLOT MODULAR FASE SKRIPSI (Default: seluruhnya nonaktif)
- * Ubah enabled / flag ke true saat data hasil WLC & batas desa siap.
+ * SLOT MODULAR FASE SKRIPSI (Default nonaktif sampai layer hasil WLC siap)
  * ============================================================================ */
 
-export const KESESUAIAN_CLASSES: KesesuaianKelasConfig[] = [
-  {
-    kelas: "S1",
-    label: "S1 — Sangat Sesuai",
-    rentangIndeks: "≥ 3,25",
-    minIndeks: 3.25,
-    maxIndeks: 4.0,
-    color: "#2D6A4F",
+export const SUITABILITY_CLASS_META: Record<
+  SuitabilityClass,
+  { label: string; color: string; indexRange: string }
+> = {
+  S1: { label: "Sangat Sesuai (S1)", color: "#15803d", indexRange: "≥ 3,25" },
+  S2: {
+    label: "Cukup Sesuai (S2)",
+    color: "#84cc16",
+    indexRange: "2,50 – < 3,25",
   },
-  {
-    kelas: "S2",
-    label: "S2 — Cukup Sesuai",
-    rentangIndeks: "2,50 – <3,25",
-    minIndeks: 2.5,
-    maxIndeks: 3.25,
-    color: "#74A557",
+  S3: {
+    label: "Sesuai Marginal (S3)",
+    color: "#facc15",
+    indexRange: "1,75 – < 2,50",
   },
-  {
-    kelas: "S3",
-    label: "S3 — Sesuai Marginal",
-    rentangIndeks: "1,75 – <2,50",
-    minIndeks: 1.75,
-    maxIndeks: 2.5,
-    color: "#D99B38",
-  },
-  {
-    kelas: "N",
-    label: "N — Tidak Sesuai",
-    rentangIndeks: "< 1,75",
-    minIndeks: 1.0,
-    maxIndeks: 1.75,
-    color: "#B84A39",
-  },
-];
-
-export const THESIS_FEATURE_FLAGS: ThesisFeatureFlags = {
-  enableSuitabilityOverlay: false,
-  enableSuitabilityPopupTable: false,
-  enableVillageBoundaryLayer: false,
+  N: { label: "Tidak Sesuai (N)", color: "#9e2a2b", indexRange: "< 1,75" },
 };
 
-export const THESIS_LAYER_SLOTS: ThesisLayerSlotConfig[] = [
+export const THESIS_LAYER_SLOTS: readonly ThesisLayerSlot[] = [
   {
-    id: "kesesuaian_bawang_merah",
-    title: "Kesesuaian Lahan Bawang Merah (Fuzzy AHP-WLC)",
+    id: "kesesuaian-lahan",
+    name: "Kesesuaian Lahan (Fuzzy AHP + WLC)",
     description:
-      "Overlay zonasi kelas kesesuaian S1, S2, S3, dan N hasil pembobotan 8 kriteria biofisik.",
+      "Overlay poligon kelas S1, S2, S3, dan N hasil evaluasi kriteria biofisik.",
     enabled: false,
-    dataUrl: DATA_URLS.kesesuaianOverlayGeoJson,
-    adminLevel: "kabkota",
-    legendItems: KESESUAIAN_CLASSES,
+    dataPath: "./data/kesesuaian_lahan_lampung.geojson",
+    geometryType: "polygon",
   },
   {
-    id: "batas_desa",
-    title: "Batas Administrasi Desa (Level 4)",
+    id: "batas-desa",
+    name: "Batas Administrasi Desa (Level 4)",
     description:
-      "Layer batas desa Provinsi Lampung untuk rekapitulasi kesesuaian lahan skala detail.",
+      "Layer batas desa untuk analisis kesesuaian lahan skala detail.",
     enabled: false,
-    dataUrl: DATA_URLS.batasDesaGeoJson,
-    adminLevel: "desa",
+    dataPath: "./data/lampung_batas_desa.geojson",
+    geometryType: "boundary",
   },
-];
+] as const;

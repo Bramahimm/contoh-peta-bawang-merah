@@ -1,15 +1,21 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, Cambria, serif;
+  --font-mono:
+    var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
 :root {
-  --surface-paper: #f7f5f0;
-  --surface-card: #ffffff;
-  --surface-map: #eae7e1;
-  --ink-primary: #1c1917;
-  --ink-secondary: #57534e;
-  --ink-muted: #78716c;
-  --line-hairline: #e2ddd3;
-  --line-strong: #cfc8bc;
-  --accent-shallot: #8f2d2d;
+  color-scheme: light;
+  --atlas-paper: #f6f4ef;
+  --atlas-surface: #faf9f6;
+  --atlas-muted: #ece8df;
+  --atlas-ink: #1b1e1c;
+  --atlas-ink-muted: #5a5850;
+  --atlas-border: #dcd7cc;
+  --atlas-border-strong: #bdb6a7;
 }
 
 html,
@@ -17,131 +23,68 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--surface-paper);
-  color: var(--ink-primary);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: var(--atlas-paper);
+  color: var(--atlas-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* Scrollbar tipis untuk panel daftar wilayah */
-.editorial-scroll {
+/* Scrollbar tipis & senyap untuk sidebar dan legenda nominal */
+* {
   scrollbar-width: thin;
-  scrollbar-color: #d6d0c4 transparent;
+  scrollbar-color: #c8c1b3 transparent;
 }
 
-.editorial-scroll::-webkit-scrollbar {
+*::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 
-.editorial-scroll::-webkit-scrollbar-track {
+*::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.editorial-scroll::-webkit-scrollbar-thumb {
-  background-color: #d6d0c4;
-  border-radius: 9999px;
+*::-webkit-scrollbar-thumb {
+  background-color: #c8c1b3;
+  border-radius: 999px;
 }
 
-.editorial-scroll::-webkit-scrollbar-thumb:hover {
-  background-color: #a8a29e;
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #9f9888;
 }
 
-/* Penyesuaian kanvas dan kontrol bawaan Leaflet agar bergaya atlas */
+/* ============================================================================
+ * KANVAS LEAFLET & LATAR KHUSUS KANVAS ATLAS POLOS (GAYA PRINT LAYOUT QGIS)
+ * ============================================================================ */
+
 .leaflet-container {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  background-color: var(--surface-map);
-  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  background-color: #e9e6de;
 }
 
-.leaflet-interactive:focus {
+.leaflet-container.atlas-paper-mode {
+  background-color: #f3f0e8;
+  background-image:
+    linear-gradient(to right, rgba(27, 30, 28, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(27, 30, 28, 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Hilangkan kotak fokus browser saat poligon atau lingkaran diklik */
+.leaflet-container path.leaflet-interactive:focus,
+.leaflet-container svg:focus {
   outline: none;
 }
 
-.leaflet-bar {
-  border: 1px solid var(--line-strong) !important;
-  border-radius: 3px !important;
-  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08) !important;
-  overflow: hidden;
-}
+/* ============================================================================
+ * LABEL NAMA 15 KABUPATEN/KOTA (Kontras Tajam di Atas 3 Palet Warna)
+ * ============================================================================ */
 
-.leaflet-bar a {
-  width: 30px !important;
-  height: 30px !important;
-  line-height: 29px !important;
-  background-color: #faf9f6 !important;
-  color: var(--ink-primary) !important;
-  border-bottom-color: var(--line-hairline) !important;
-  font-size: 15px !important;
-  font-weight: 500 !important;
-}
-
-.leaflet-bar a:hover {
-  background-color: #efeae0 !important;
-  color: #0c0a09 !important;
-}
-
-.leaflet-control-scale-line {
-  border-color: #57534e !important;
-  border-width: 0 1px 1.5px 1px !important;
-  background: rgba(247, 245, 240, 0.88) !important;
-  color: var(--ink-primary) !important;
-  font-family: var(--font-mono), ui-monospace, monospace !important;
-  font-size: 10px !important;
-  font-weight: 500 !important;
-  letter-spacing: 0.02em;
-  padding: 1px 5px !important;
-}
-
-.leaflet-control-attribution {
-  background: rgba(247, 245, 240, 0.84) !important;
-  color: #57534e !important;
-  font-size: 10px !important;
-  padding: 1px 6px !important;
-}
-
-.leaflet-control-attribution a {
-  color: #44403c !important;
-}
-
-/* Popup detail bergaya catatan tabel publikasi */
-.lampung-detail-popup .leaflet-popup-content-wrapper {
-  background-color: #ffffff;
-  color: var(--ink-primary);
-  border-radius: 3px;
-  border: 1px solid var(--line-strong);
-  box-shadow:
-    0 8px 24px -6px rgba(28, 25, 23, 0.18),
-    0 2px 6px -2px rgba(28, 25, 23, 0.08);
-  padding: 0;
-}
-
-.lampung-detail-popup .leaflet-popup-tip {
-  background-color: #ffffff;
-  box-shadow: none;
-  border-right: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.lampung-detail-popup .leaflet-popup-content {
-  margin: 12px 14px;
-}
-
-.lampung-detail-popup .leaflet-popup-close-button {
-  color: #78716c !important;
-  font-size: 18px !important;
-  width: 24px !important;
-  height: 24px !important;
-  padding: 3px 4px 0 0 !important;
-}
-
-.lampung-detail-popup .leaflet-popup-close-button:hover {
-  color: var(--ink-primary) !important;
-}
-
-/* Anotasi label kabupaten/kota bergaya kartografi cetak */
 .map-region-label-wrapper {
   background: transparent;
   border: none;
   pointer-events: none;
+  overflow: visible;
 }
 
 .map-region-label {
@@ -149,27 +92,142 @@ body {
   display: inline-block;
   transform: translate(-50%, -50%);
   white-space: nowrap;
-  text-align: center;
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  font-weight: 600;
-  color: #1c1917;
-  letter-spacing: 0.02em;
-  pointer-events: none;
-  user-select: none;
-  text-shadow:
-    -1px -1px 0 rgba(250, 249, 246, 0.94),
-    1px -1px 0 rgba(250, 249, 246, 0.94),
-    -1px 1px 0 rgba(250, 249, 246, 0.94),
-    1px 1px 0 rgba(250, 249, 246, 0.94),
-    0 0 3px rgba(250, 249, 246, 0.96);
-}
-
-.map-region-label--compact {
-  font-size: 9.5px;
-  line-height: 1.1;
-}
-
-.map-region-label--normal {
-  font-size: 11px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
   line-height: 1.15;
+  letter-spacing: 0.015em;
+  color: #161817;
+  user-select: none;
+  pointer-events: none;
+  /* Halo kertas hangat 8 arah agar tetap tajam di atas hijau tua & merah tua */
+  text-shadow:
+    -1.2px -1.2px 0 rgba(250, 249, 246, 0.96),
+    1.2px -1.2px 0 rgba(250, 249, 246, 0.96),
+    -1.2px 1.2px 0 rgba(250, 249, 246, 0.96),
+    1.2px 1.2px 0 rgba(250, 249, 246, 0.96),
+    0px -1.5px 0 rgba(250, 249, 246, 0.96),
+    0px 1.5px 0 rgba(250, 249, 246, 0.96),
+    -1.5px 0px 0 rgba(250, 249, 246, 0.96),
+    1.5px 0px 0 rgba(250, 249, 246, 0.96),
+    0px 1px 2px rgba(27, 30, 28, 0.16);
+}
+
+@media (max-width: 640px) {
+  .map-region-label {
+    font-size: 9px;
+  }
+}
+
+/* ============================================================================
+ * POPUP, TOOLTIP, ZOOM, & SCALE BAR KARTOGRAFI EDITORIAL
+ * ============================================================================ */
+
+.leaflet-popup-content-wrapper {
+  border-radius: 3px;
+  background-color: var(--atlas-surface);
+  color: var(--atlas-ink);
+  border: 1px solid var(--atlas-border-strong);
+  box-shadow: 0 10px 24px -8px rgba(27, 30, 28, 0.22);
+  padding: 0;
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+  line-height: 1.45;
+}
+
+.leaflet-popup-tip {
+  background-color: var(--atlas-surface);
+  border-right: 1px solid var(--atlas-border-strong);
+  border-bottom: 1px solid var(--atlas-border-strong);
+  box-shadow: none;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--atlas-ink-muted);
+  padding: 6px 8px 0 0;
+  font-size: 16px;
+}
+
+.leaflet-container a.leaflet-popup-close-button:hover {
+  color: var(--atlas-ink);
+}
+
+.leaflet-tooltip {
+  border-radius: 2px;
+  border: 1px solid var(--atlas-border-strong);
+  background-color: rgba(250, 249, 246, 0.97);
+  color: var(--atlas-ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  padding: 4px 8px;
+  box-shadow: 0 4px 12px rgba(27, 30, 28, 0.12);
+}
+
+.leaflet-control-zoom {
+  border: 1px solid var(--atlas-border-strong) !important;
+  border-radius: 2px !important;
+  overflow: hidden;
+  box-shadow: 0 2px 6px rgba(27, 30, 28, 0.08) !important;
+  margin-top: 12px !important;
+  margin-left: 12px !important;
+}
+
+.leaflet-control-zoom a {
+  width: 28px !important;
+  height: 28px !important;
+  line-height: 27px !important;
+  background-color: rgba(250, 249, 246, 0.95) !important;
+  color: var(--atlas-ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  border-bottom-color: var(--atlas-border) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--atlas-muted) !important;
+}
+
+.leaflet-control-scale {
+  margin-bottom: 12px !important;
+  margin-left: 12px !important;
+}
+
+.leaflet-control-scale-line {
+  border: 1.5px solid #2b2d2b !important;
+  border-top: none !important;
+  background: rgba(250, 249, 246, 0.92) !important;
+  color: var(--atlas-ink) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  padding: 2px 6px !important;
+  letter-spacing: 0.02em;
+}
+
+.leaflet-control-attribution {
+  background: rgba(250, 249, 246, 0.85) !important;
+  color: var(--atlas-ink-muted) !important;
+  font-size: 10px !important;
+  padding: 1px 6px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #3f3d37 !important;
+}
+
+/* ============================================================================
+ * ELEMEN LEGENDA PROPORSIONAL & PANAH UTARA
+ * ============================================================================ */
+
+.proportional-legend-svg svg {
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.north-arrow-badge {
+  user-select: none;
 }

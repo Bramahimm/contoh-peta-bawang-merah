@@ -1,170 +1,164 @@
-import type * as GeoJSON from "geojson";
+import type {
+  Feature,
+  FeatureCollection,
+  MultiPolygon,
+  Polygon,
+} from "geojson";
 
-export type WilayahTipe = "Kabupaten" | "Kota" | (string & {});
+/** Tiga mode peta tematik sesuai skala data GIS (sinkron dengan 3 Map Themes QGIS). */
+export type MapMode = "nominal" | "produksi" | "produktivitas";
 
-export type StatusVerifikasi =
-  | "terverifikasi"
-  | "belum"
-  | "dummy"
-  | "tidak_diketahui";
+export type SkalaDataGis = "Nominal" | "Rasio Absolut" | "Rasio Relatif";
 
-export interface KabKotaProperties {
+export type TipeWilayah = "Kabupaten" | "Kota";
+
+export type StatusVerifikasi = "terverifikasi" | "belum" | "dummy";
+
+/** Tiga peta dasar bebas API key (tanpa CARTO). */
+export type BasemapId = "esri-gray" | "atlas-paper" | "osm";
+
+/** Properti persis milik lampung_kabkota.geojson (3 kolom kontrak). */
+export interface KabupatenProperties {
   kode_kab: string;
   nama_kab: string;
-  tipe: WilayahTipe;
+  tipe: TipeWilayah | string;
 }
 
-export type KabKotaGeometry = GeoJSON.Polygon | GeoJSON.MultiPolygon;
-
-export type KabKotaFeature = GeoJSON.Feature<
-  KabKotaGeometry,
-  KabKotaProperties
+export type LampungFeature = Feature<
+  Polygon | MultiPolygon,
+  KabupatenProperties
 >;
 
-export type KabKotaFeatureCollection = GeoJSON.FeatureCollection<
-  KabKotaGeometry,
-  KabKotaProperties
+export type LampungFeatureCollection = FeatureCollection<
+  Polygon | MultiPolygon,
+  KabupatenProperties
 >;
 
-export interface ProduksiRow {
+/** Satu baris hasil parsing ketat produksi_bawang_merah.csv (sel kosong -> null, BUKAN 0). */
+export interface ProduksiCsvRow {
   kode_kab: string;
   nama_kab: string;
   tahun: number;
-
   produksi_ton: number | null;
-
   luas_panen_ha: number | null;
-  sumber: string | null;
+  sumber: string;
   status_verifikasi: StatusVerifikasi;
 }
 
-export type ProduksiValueCategory = "positive" | "zero" | "null";
-
-export interface JoinedKabKotaProperties extends KabKotaProperties {
-  nama_kab_csv: string | null;
+/** Hasil client-side join GeoJSON + CSV via kode_kab untuk 1 tahun aktif. */
+export interface JoinedRegionData {
+  kode_kab: string;
+  nama_kab: string;
+  tipe: string;
   tahun: number | null;
   produksi_ton: number | null;
   luas_panen_ha: number | null;
+  /**
+   * Rasio relatif (produksi_ton / luas_panen_ha):
+   * - null : jika produksi_ton atau luas_panen_ha bernilai null / tidak ada data
+   * - 0    : jika tercatat resmi 0 ton atau 0 ha
+   * - > 0  : nilai produktivitas terhitung (ton/ha)
+   */
+  produktivitas_ton_ha: number | null;
   sumber: string | null;
   status_verifikasi: StatusVerifikasi | null;
-  join_matched: boolean;
-  value_category: ProduksiValueCategory;
-  /** Slot opsional fase skripsi: ringkasan luas kelas kesesuaian per wilayah */
-  kesesuaian: KesesuaianWilayahSummary | null;
+  isMatched: boolean;
 }
 
-export type JoinedKabKotaFeature = GeoJSON.Feature<
-  KabKotaGeometry,
-  JoinedKabKotaProperties
->;
+/** Metadata kartografi untuk setiap mode peta. */
+export interface MapModeMeta {
+  id: MapMode;
+  index: string;
+  tabLabel: string;
+  title: string;
+  subtitle: string;
+  skalaData: SkalaDataGis;
+  metodeVisualisasi: string;
+  unit: string | null;
+  description: string;
+  classificationNote?: string;
+}
 
-export type JoinedKabKotaCollection = GeoJSON.FeatureCollection<
-  KabKotaGeometry,
-  JoinedKabKotaProperties
->;
-
+/** Satu kelas warna pada peta choropleth (Mode 3: Produktivitas). */
 export interface ChoroplethClass {
   id: string;
-  min: number;
-  max: number;
-  minInclusive: boolean;
-  maxInclusive: boolean;
-  color: string;
   label: string;
-}
-
-export interface ChoroplethSpecialStyle {
+  min: number;
+  max: number | null;
   fillColor: string;
   strokeColor: string;
-  weight: number;
-  dashArray?: string;
+}
+
+/** Konfigurasi simbol proporsional berbasis luas (Mode 2: Produksi Ton). */
+export interface ProportionalSymbolConfig {
+  fillColor: string;
   fillOpacity: number;
+  strokeColor: string;
+  strokeWeight: number;
+  minRadiusPx: number;
+  maxRadiusPx: number;
+  neutralPolygonFill: string;
+  neutralPolygonStroke: string;
+}
+
+/** Satu tingkatan lingkaran untuk legenda bertingkat simbol proporsional. */
+export interface ProportionalLegendItem {
+  value: number;
   label: string;
-  description: string;
+  radiusPx: number;
 }
 
-export interface WilayahTertinggi {
-  kode_kab: string;
-  nama_kab: string;
-  produksi_ton: number;
-  luas_panen_ha: number | null;
-}
-
-export interface StatistikProvinsi {
-  tahun: number | null;
-  totalWilayahGeo: number;
-  totalWilayahJoined: number;
-  totalProduksiTon: number;
-  totalLuasPanenHa: number;
-  jumlahBerproduksi: number;
-  jumlahNol: number;
-  jumlahNull: number;
-  adaDataDummy: boolean;
-  jumlahBarisDummy: number;
-  wilayahTertinggi: WilayahTertinggi | null;
-}
-
-export type BasemapId = "carto_light" | "osm";
-
+/** Konfigurasi peta dasar (url null berarti kanvas atlas polos tanpa tile eksternal). */
 export interface BasemapConfig {
   id: BasemapId;
   name: string;
-  shortName: string;
-  url: string;
+  url: string | null;
   attribution: string;
   maxZoom: number;
-  subdomains?: string;
 }
 
-export interface RegionLabelPoint {
+/** Ringkasan statistik dinamis untuk tahun aktif. */
+export interface YearSummaryStats {
+  tahun: number | null;
+  totalWilayah: number;
+  matchedCount: number;
+  totalProduksiTon: number;
+  totalLuasPanenHa: number;
+  produktivitasAgregatTonHa: number | null;
+  jumlahBerproduksi: number;
+  jumlahNol: number;
+  jumlahNull: number;
+  hasDummyData: boolean;
+  topProduksi: { nama_kab: string; nilai: number } | null;
+  topProduktivitas: { nama_kab: string; nilai: number } | null;
+}
+
+/** Titik centroid daratan terluas untuk label wilayah & pusat simbol proporsional. */
+export interface RegionCentroid {
   kode_kab: string;
   nama_kab: string;
-  tipe: WilayahTipe;
   lat: number;
   lng: number;
 }
 
 /* ============================================================================
- * SLOT MODULAR FASE SKRIPSI (Kesesuaian Lahan Fuzzy AHP-WLC & Batas Desa)
- * Default dinonaktifkan di src/config/layers.ts (enabled: false)
+ * SLOT MODULAR FASE SKRIPSI (Fuzzy AHP + WLC S1/S2/S3/N & Batas Desa)
  * ============================================================================ */
 
-export type KesesuaianKelas = "S1" | "S2" | "S3" | "N";
+export type SuitabilityClass = "S1" | "S2" | "S3" | "N";
 
-export interface KesesuaianKelasConfig {
-  kelas: KesesuaianKelas;
+export interface SuitabilityAreaBreakdown {
+  kelas: SuitabilityClass;
   label: string;
-  rentangIndeks: string;
-  minIndeks: number;
-  maxIndeks: number | null;
-  color: string;
+  luasHa: number;
+  persentase: number;
 }
 
-export interface KesesuaianWilayahSummary {
-  kode_wilayah: string;
-  level: "kabkota" | "desa";
-  luas_s1_ha: number | null;
-  luas_s2_ha: number | null;
-  luas_s3_ha: number | null;
-  luas_n_ha: number | null;
-  total_luas_ha: number | null;
-  kelas_dominan: KesesuaianKelas | null;
-}
-
-export type ThesisLayerId = "kesesuaian_bawang_merah" | "batas_desa";
-
-export interface ThesisLayerSlotConfig {
-  id: ThesisLayerId;
-  title: string;
+export interface ThesisLayerSlot {
+  id: "kesesuaian-lahan" | "batas-desa";
+  name: string;
   description: string;
   enabled: boolean;
-  dataUrl: string;
-  adminLevel: "kabkota" | "desa";
-  legendItems?: KesesuaianKelasConfig[];
-}
-
-export interface ThesisFeatureFlags {
-  enableSuitabilityOverlay: boolean;
-  enableSuitabilityPopupTable: boolean;
-  enableVillageBoundaryLayer: boolean;
+  dataPath: string;
+  geometryType: "polygon" | "boundary";
 }

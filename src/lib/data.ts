@@ -1,452 +1,532 @@
 import Papa from "papaparse";
 import {
-  CHOROPLETH_POSITIVE_PALETTE,
-  CHOROPLETH_SPECIAL_STYLES,
-  DATA_URLS,
+  DATA_PATHS,
+  PRODUCTIVITY_CHOROPLETH_RAMP,
+  PROPORTIONAL_SYMBOL_CONFIG,
 } from "@/config/layers";
 import type {
   ChoroplethClass,
-  JoinedKabKotaCollection,
-  JoinedKabKotaFeature,
-  JoinedKabKotaProperties,
-  KabKotaFeatureCollection,
-  KesesuaianWilayahSummary,
-  ProduksiRow,
-  ProduksiValueCategory,
-  StatistikProvinsi,
+  JoinedRegionData,
+  LampungFeatureCollection,
+  ProduksiCsvRow,
+  ProportionalLegendItem,
+  ProportionalSymbolConfig,
   StatusVerifikasi,
-  WilayahTertinggi,
+  YearSummaryStats,
 } from "@/types/webgis";
 
-interface RawProduksiCsvRow {
-  kode_kab?: string;
-  nama_kab?: string;
-  tahun?: string;
-  produksi_ton?: string;
-  luas_panen_ha?: string;
-  sumber?: string;
-  status_verifikasi?: string;
-}
+const VALID_STATUS: ReadonlySet<StatusVerifikasi> = new Set([
+  "terverifikasi",
+  "belum",
+  "dummy",
+]);
 
-const NULL_TOKENS = new Set(["", "null", "na", "n/a", "nan", "none"]);
-
-/**
- * Parser angka ketat:
- * - "0"   -> 0
- * - ""    -> null (TIDAK PERNAH diubah menjadi 0)
- * - invalid -> null
- */
-export function parseStrictNullableNumber(raw: unknown): number | null {
-  if (raw === null || raw === undefined) return null;
-  const trimmed = String(raw).trim();
-  if (NULL_TOKENS.has(trimmed.toLowerCase())) {
-    return null;
-  }
-
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-export function parseStatusVerifikasi(raw: unknown): StatusVerifikasi {
-  const normalized = String(raw ?? "")
-    .trim()
-    .toLowerCase();
-  if (normalized === "terverifikasi") return "terverifikasi";
-  if (normalized === "belum") return "belum";
-  if (normalized === "dummy") return "dummy";
-  return "tidak_diketahui";
-}
-
-function roundDecimal(value: number, precision = 3): number {
-  const factor = 10 ** precision;
-  return Math.round(value * factor) / factor;
-}
-
-export function formatNumberId(
-  value: number | null,
-  maxFractionDigits = 2,
-): string {
-  if (value === null || !Number.isFinite(value)) return "—";
+/** Format angka ke gaya Indonesia (pemisah ribuan titik, desimal koma). */
+export function formatNumberId(value: number, maxFractionDigits = 2): string {
   return new Intl.NumberFormat("id-ID", {
     minimumFractionDigits: 0,
     maximumFractionDigits: maxFractionDigits,
   }).format(value);
 }
 
-export function formatProduksiTon(value: number | null): string {
-  if (value === null) return "Data tidak tersedia (NULL)";
-  return `${formatNumberId(value, 2)} ton`;
+/** Format angka dengan jumlah desimal tetap (misal untuk kelas produktivitas). */
+export function formatFixedId(value: number, fractionDigits = 2): string {
+  return new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(value);
 }
 
-export function formatLuasPanenHa(value: number | null): string {
-  if (value === null) return "Data tidak tersedia (NULL)";
-  return `${formatNumberId(value, 2)} ha`;
-}
-
-export function formatProduktivitas(
-  produksiTon: number | null,
-  luasPanenHa: number | null,
-): string {
-  if (produksiTon === null || luasPanenHa === null || luasPanenHa <= 0) {
-    return "—";
+/**
+ * Parser angka ketat:
+ * - String kosong / whitespace / undefined -> null (TIDAK BOLEH menjadi 0)
+ * - "0" -> 0 (resmi tidak berproduksi)
+ */
+function parseStrictNumber(raw: string | undefined): number | null {
+  if (raw === undefined || raw === null) {
+    return null;
   }
-  const tonPerHa = produksiTon / luasPanenHa;
-  return `${formatNumberId(tonPerHa, 2)} ton/ha`;
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function parseProduksiCsvText(csvText: string): ProduksiRow[] {
-  const cleanedText = csvText.replace(/^\uFEFF/, "");
+function normalizeStatus(raw: string | undefined): StatusVerifikasi {
+  const normalized = (raw ?? "").trim().toLowerCase() as StatusVerifikasi;
+  return VALID_STATUS.has(normalized) ? normalized : "belum";
+}
 
-  const result = Papa.parse<RawProduksiCsvRow>(cleanedText, {
+/** Parse teks CSV produksi bawang merah sesuai kontrak 7 kolom. */
+export function parseProduksiCsv(csvText: string): ProduksiCsvRow[] {
+  const result = Papa.parse<Record<string, string | undefined>>(csvText, {
     header: true,
     skipEmptyLines: "greedy",
-    dynamicTyping: false,
-    transformHeader: (header) => header.trim(),
   });
 
-  const rows: ProduksiRow[] = [];
+  const rows: ProduksiCsvRow[] = [];
 
   for (const raw of result.data) {
-    const kodeKab = String(raw.kode_kab ?? "").trim();
-    const tahunNum = parseStrictNullableNumber(raw.tahun);
+    const kodeKab = (raw.kode_kab ?? "").trim();
+    const tahunNum = parseStrictNumber(raw.tahun);
 
     if (!kodeKab || tahunNum === null) {
       continue;
     }
 
-    const sumberRaw = String(raw.sumber ?? "").trim();
-
     rows.push({
       kode_kab: kodeKab,
-      nama_kab: String(raw.nama_kab ?? "").trim(),
+      nama_kab: (raw.nama_kab ?? "").trim(),
       tahun: Math.trunc(tahunNum),
-      produksi_ton: parseStrictNullableNumber(raw.produksi_ton),
-      luas_panen_ha: parseStrictNullableNumber(raw.luas_panen_ha),
-      sumber: sumberRaw.length > 0 ? sumberRaw : null,
-      status_verifikasi: parseStatusVerifikasi(raw.status_verifikasi),
+      produksi_ton: parseStrictNumber(raw.produksi_ton),
+      luas_panen_ha: parseStrictNumber(raw.luas_panen_ha),
+      sumber: (raw.sumber ?? "").trim(),
+      status_verifikasi: normalizeStatus(raw.status_verifikasi),
     });
   }
 
   return rows;
 }
 
-export async function fetchKabKotaGeoJson(): Promise<KabKotaFeatureCollection> {
-  const response = await fetch(DATA_URLS.kabKotaGeoJson, {
-    cache: "no-store",
-  });
+/** Memuat GeoJSON batas wilayah dan CSV produksi secara paralel dari public/data/. */
+export async function loadWebGisData(): Promise<{
+  geojson: LampungFeatureCollection;
+  rows: ProduksiCsvRow[];
+}> {
+  const [geoResponse, csvResponse] = await Promise.all([
+    fetch(DATA_PATHS.geojson, { cache: "no-cache" }),
+    fetch(DATA_PATHS.csv, { cache: "no-cache" }),
+  ]);
 
-  if (!response.ok) {
+  if (!geoResponse.ok) {
     throw new Error(
-      `Gagal memuat batas administrasi (${response.status} ${response.statusText}).`,
+      `Gagal memuat GeoJSON (${geoResponse.status} ${geoResponse.statusText}).`,
+    );
+  }
+  if (!csvResponse.ok) {
+    throw new Error(
+      `Gagal memuat CSV produksi (${csvResponse.status} ${csvResponse.statusText}).`,
     );
   }
 
-  const data = (await response.json()) as KabKotaFeatureCollection;
+  const [geojson, csvText] = await Promise.all([
+    geoResponse.json() as Promise<LampungFeatureCollection>,
+    csvResponse.text(),
+  ]);
 
-  if (
-    !data ||
-    data.type !== "FeatureCollection" ||
-    !Array.isArray(data.features)
-  ) {
-    throw new Error("Format GeoJSON batas kabupaten/kota tidak valid.");
-  }
-
-  return data;
+  const rows = parseProduksiCsv(csvText);
+  return { geojson, rows };
 }
 
-export async function fetchProduksiCsv(): Promise<ProduksiRow[]> {
-  const response = await fetch(DATA_URLS.produksiCsv, {
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Gagal memuat data produksi CSV (${response.status} ${response.statusText}).`,
-    );
-  }
-
-  const text = await response.text();
-  return parseProduksiCsvText(text);
-}
-
-/**
- * Mengembalikan daftar tahun unik secara otomatis dari CSV (urut terbaru ke lama).
- */
-export function extractAvailableYears(rows: ProduksiRow[]): number[] {
-  const yearSet = new Set<number>();
+/** Daftar tahun unik dari CSV, diurutkan dari tahun terbaru ke terlama. */
+export function getAvailableYears(rows: ProduksiCsvRow[]): number[] {
+  const uniqueYears = new Set<number>();
   for (const row of rows) {
-    if (Number.isFinite(row.tahun)) {
-      yearSet.add(row.tahun);
-    }
+    uniqueYears.add(row.tahun);
   }
-  return Array.from(yearSet).sort((a, b) => b - a);
-}
-
-function classifyProduksiValue(
-  produksiTon: number | null,
-): ProduksiValueCategory {
-  if (produksiTon === null) return "null";
-  if (produksiTon === 0) return "zero";
-  if (produksiTon > 0) return "positive";
-  return "null";
+  return Array.from(uniqueYears).sort((a, b) => b - a);
 }
 
 /**
- * Client-side join GeoJSON + CSV menggunakan kunci wajib kode_kab (String).
- * Menyediakan parameter opsional kesesuaianMap untuk integrasi fase skripsi.
+ * Menghitung rasio produktivitas (ton/ha) secara aman:
+ * - Jika produksi atau luas panen null -> null (tidak ada data)
+ * - Jika produksi 0 atau luas panen 0 -> 0 (tidak berproduksi, mencegah pembagian 0)
+ * - Selain itu -> produksi_ton / luas_panen_ha
  */
-export function joinKabKotaWithProduksi(
-  geojson: KabKotaFeatureCollection,
-  rows: ProduksiRow[],
-  selectedYear: number | null,
-  kesesuaianMap?: Map<string, KesesuaianWilayahSummary>,
-): JoinedKabKotaCollection {
-  const rowByKode = new Map<string, ProduksiRow>();
+export function computeProduktivitas(
+  produksiTon: number | null,
+  luasPanenHa: number | null,
+): number | null {
+  if (produksiTon === null || luasPanenHa === null) {
+    return null;
+  }
+  if (produksiTon === 0 || luasPanenHa === 0) {
+    return 0;
+  }
+  return produksiTon / luasPanenHa;
+}
 
-  if (selectedYear !== null) {
+/** Client-side join GeoJSON + CSV menggunakan kunci kode_kab (String) untuk 1 tahun aktif. */
+export function joinRegionsForYear(
+  geojson: LampungFeatureCollection,
+  rows: ProduksiCsvRow[],
+  tahun: number | null,
+): Map<string, JoinedRegionData> {
+  const csvByKode = new Map<string, ProduksiCsvRow>();
+
+  if (tahun !== null) {
     for (const row of rows) {
-      if (row.tahun === selectedYear) {
-        rowByKode.set(row.kode_kab.trim(), row);
+      if (row.tahun === tahun) {
+        csvByKode.set(row.kode_kab, row);
       }
     }
   }
 
-  const features: JoinedKabKotaFeature[] = geojson.features.map((feature) => {
-    const kodeKab = String(feature.properties.kode_kab).trim();
-    const namaKab = String(feature.properties.nama_kab).trim();
-    const matchedRow = rowByKode.get(kodeKab) ?? null;
+  const joined = new Map<string, JoinedRegionData>();
 
-    const produksiTon = matchedRow ? matchedRow.produksi_ton : null;
-    const luasPanenHa = matchedRow ? matchedRow.luas_panen_ha : null;
+  for (const feature of geojson.features) {
+    const props = feature.properties;
+    const kodeKab = String(props.kode_kab).trim();
+    const matchedRow = csvByKode.get(kodeKab);
 
-    const properties: JoinedKabKotaProperties = {
+    if (!matchedRow) {
+      joined.set(kodeKab, {
+        kode_kab: kodeKab,
+        nama_kab: props.nama_kab,
+        tipe: props.tipe,
+        tahun,
+        produksi_ton: null,
+        luas_panen_ha: null,
+        produktivitas_ton_ha: null,
+        sumber: null,
+        status_verifikasi: null,
+        isMatched: false,
+      });
+      continue;
+    }
+
+    joined.set(kodeKab, {
       kode_kab: kodeKab,
-      nama_kab: namaKab,
-      tipe: feature.properties.tipe,
-      nama_kab_csv: matchedRow ? matchedRow.nama_kab : null,
-      tahun: matchedRow ? matchedRow.tahun : selectedYear,
-      produksi_ton: produksiTon,
-      luas_panen_ha: luasPanenHa,
-      sumber: matchedRow ? matchedRow.sumber : null,
-      status_verifikasi: matchedRow ? matchedRow.status_verifikasi : null,
-      join_matched: matchedRow !== null,
-      value_category: classifyProduksiValue(produksiTon),
-      kesesuaian: kesesuaianMap?.get(kodeKab) ?? null,
-    };
-
-    return {
-      type: "Feature",
-      id: kodeKab,
-      geometry: feature.geometry,
-      properties,
-    };
-  });
-
-  return {
-    type: "FeatureCollection",
-    features,
-  };
-}
-
-function selectPaletteColors(count: number): string[] {
-  const palette = CHOROPLETH_POSITIVE_PALETTE;
-  if (count <= 0) return [];
-  if (count >= palette.length) return palette.slice(0, count);
-  if (count === 1) return [palette[Math.floor(palette.length / 2)]];
-
-  const selected: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const idx = Math.round((i * (palette.length - 1)) / (count - 1));
-    selected.push(palette[idx]);
+      nama_kab: props.nama_kab,
+      tipe: props.tipe,
+      tahun: matchedRow.tahun,
+      produksi_ton: matchedRow.produksi_ton,
+      luas_panen_ha: matchedRow.luas_panen_ha,
+      produktivitas_ton_ha: computeProduktivitas(
+        matchedRow.produksi_ton,
+        matchedRow.luas_panen_ha,
+      ),
+      sumber: matchedRow.sumber,
+      status_verifikasi: matchedRow.status_verifikasi,
+      isMatched: true,
+    });
   }
-  return selected;
+
+  return joined;
 }
 
 /**
- * Menghitung kelas choropleth adaptif (kuantil) khusus untuk nilai > 0 ton.
- * Jika data tahun baru ditambahkan, rentang dan label otomatis menyesuaikan.
+ * Algoritma optimal 1D Fisher-Jenks Natural Breaks (Dynamic Programming)
+ * untuk memecah nilai positif menjadi k kelas dengan variansi dalam kelas minimum.
  */
-export function computeAdaptiveChoroplethClasses(
-  joined: JoinedKabKotaCollection,
+function computeJenksUpperBounds(
+  sortedValues: number[],
+  numClasses: number,
+): number[] {
+  const n = sortedValues.length;
+  if (n === 0) {
+    return [];
+  }
+
+  const k = Math.min(numClasses, n);
+  if (k <= 1) {
+    return [sortedValues[n - 1]];
+  }
+
+  // cost[i][j] = Sum of Squared Deviations untuk subarray sortedValues[i..j]
+  const cost: number[][] = Array.from({ length: n }, () =>
+    new Array<number>(n).fill(0),
+  );
+  for (let i = 0; i < n; i += 1) {
+    let sum = 0;
+    let sumSq = 0;
+    for (let j = i; j < n; j += 1) {
+      const val = sortedValues[j];
+      sum += val;
+      sumSq += val * val;
+      const count = j - i + 1;
+      const mean = sum / count;
+      cost[i][j] = Math.max(0, sumSq - count * mean * mean);
+    }
+  }
+
+  const dp: number[][] = Array.from({ length: k + 1 }, () =>
+    new Array<number>(n).fill(Number.POSITIVE_INFINITY),
+  );
+  const split: number[][] = Array.from({ length: k + 1 }, () =>
+    new Array<number>(n).fill(-1),
+  );
+
+  for (let j = 0; j < n; j += 1) {
+    dp[1][j] = cost[0][j];
+    split[1][j] = 0;
+  }
+
+  for (let c = 2; c <= k; c += 1) {
+    for (let j = c - 1; j < n; j += 1) {
+      for (let i = c - 1; i <= j; i += 1) {
+        const candidate = dp[c - 1][i - 1] + cost[i][j];
+        if (candidate < dp[c][j]) {
+          dp[c][j] = candidate;
+          split[c][j] = i;
+        }
+      }
+    }
+  }
+
+  const bounds: number[] = [];
+  let endIdx = n - 1;
+  for (let c = k; c >= 1; c -= 1) {
+    const startIdx = split[c][endIdx];
+    bounds.push(sortedValues[endIdx]);
+    endIdx = startIdx - 1;
+  }
+  bounds.reverse();
+
+  // Pastikan batas atas selalu naik ketat (menghindari rentang kosong jika ada nilai kembar)
+  const uniqueBounds: number[] = [];
+  for (const bound of bounds) {
+    if (
+      uniqueBounds.length === 0 ||
+      bound > uniqueBounds[uniqueBounds.length - 1]
+    ) {
+      uniqueBounds.push(bound);
+    }
+  }
+  return uniqueBounds;
+}
+
+/**
+ * Membangun kelas choropleth adaptif (Natural Breaks) untuk Mode 3 (Produktivitas ton/ha).
+ * Khusus wilayah dengan produktivitas > 0 (0 dan NULL ditangani aturan warna terpisah).
+ */
+export function buildProductivityClasses(
+  joinedMap: Map<string, JoinedRegionData>,
 ): ChoroplethClass[] {
-  const positiveValues = joined.features
-    .map((f) => f.properties.produksi_ton)
-    .filter(
-      (v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0,
-    )
+  const positiveValues = Array.from(joinedMap.values())
+    .map((item) => item.produktivitas_ton_ha)
+    .filter((val): val is number => val !== null && val > 0)
     .sort((a, b) => a - b);
 
   if (positiveValues.length === 0) {
     return [];
   }
 
-  const uniqueValues = Array.from(new Set(positiveValues));
-
-  if (uniqueValues.length === 1) {
-    const val = uniqueValues[0];
-    return [
-      {
-        id: "class-0",
-        min: val,
-        max: val,
-        minInclusive: true,
-        maxInclusive: true,
-        color: selectPaletteColors(1)[0],
-        label: `${formatNumberId(val, 2)} ton`,
-      },
-    ];
-  }
-
-  const targetClassCount = Math.min(
-    CHOROPLETH_POSITIVE_PALETTE.length,
-    uniqueValues.length,
+  const distinctCount = new Set(positiveValues).size;
+  const targetClasses = Math.min(
+    PRODUCTIVITY_CHOROPLETH_RAMP.length,
+    distinctCount,
   );
+  const upperBounds = computeJenksUpperBounds(positiveValues, targetClasses);
 
-  const upperBounds: number[] = [];
-  const total = positiveValues.length;
+  return upperBounds.map((upper, index) => {
+    const ramp =
+      PRODUCTIVITY_CHOROPLETH_RAMP[index] ??
+      PRODUCTIVITY_CHOROPLETH_RAMP[PRODUCTIVITY_CHOROPLETH_RAMP.length - 1];
+    const isLast = index === upperBounds.length - 1;
+    const lower = index === 0 ? 0 : upperBounds[index - 1];
 
-  for (let i = 1; i <= targetClassCount; i += 1) {
-    const rawIndex = Math.ceil((i * total) / targetClassCount) - 1;
-    const clampedIndex = Math.min(total - 1, Math.max(0, rawIndex));
-    const boundValue = positiveValues[clampedIndex];
+    const rangeLabel =
+      upperBounds.length === 1
+        ? `> 0 ton/ha (${formatFixedId(upper, 2)})`
+        : isLast
+          ? `> ${formatFixedId(lower, 2)} ton/ha`
+          : `> ${index === 0 ? "0" : formatFixedId(lower, 2)} – ${formatFixedId(upper, 2)} ton/ha`;
 
-    if (
-      upperBounds.length === 0 ||
-      boundValue > upperBounds[upperBounds.length - 1]
-    ) {
-      upperBounds.push(boundValue);
-    }
-  }
-
-  const maxVal = positiveValues[total - 1];
-  if (upperBounds[upperBounds.length - 1] < maxVal) {
-    upperBounds.push(maxVal);
-  }
-
-  const colors = selectPaletteColors(upperBounds.length);
-  const classes: ChoroplethClass[] = [];
-
-  for (let i = 0; i < upperBounds.length; i += 1) {
-    const prevBound = i === 0 ? 0 : upperBounds[i - 1];
-    const currentBound = upperBounds[i];
-
-    const label =
-      i === 0
-        ? `> 0 – ${formatNumberId(currentBound, 2)} ton`
-        : `> ${formatNumberId(prevBound, 2)} – ${formatNumberId(currentBound, 2)} ton`;
-
-    classes.push({
-      id: `class-${i}`,
-      min: prevBound,
-      max: currentBound,
-      minInclusive: false,
-      maxInclusive: true,
-      color: colors[i],
-      label,
-    });
-  }
-
-  return classes;
+    return {
+      id: ramp.id,
+      label: `${ramp.tierName} (${rangeLabel})`,
+      min: lower,
+      max: isLast ? null : upper,
+      fillColor: ramp.fillColor,
+      strokeColor: ramp.strokeColor,
+    };
+  });
 }
 
-export function getChoroplethFillColor(
-  properties: JoinedKabKotaProperties,
+/** Mencocokkan nilai produktivitas (> 0) ke kelas choropleth yang sesuai. */
+export function getProductivityClass(
+  produktivitas: number | null,
   classes: ChoroplethClass[],
-): string {
-  if (
-    properties.value_category === "null" ||
-    properties.produksi_ton === null
-  ) {
-    return CHOROPLETH_SPECIAL_STYLES.null.fillColor;
+): ChoroplethClass | null {
+  if (produktivitas === null || produktivitas <= 0 || classes.length === 0) {
+    return null;
   }
 
-  if (properties.value_category === "zero" || properties.produksi_ton === 0) {
-    return CHOROPLETH_SPECIAL_STYLES.zero.fillColor;
-  }
-
-  const value = properties.produksi_ton;
   for (const cls of classes) {
-    const passMin = cls.minInclusive ? value >= cls.min : value > cls.min;
-    const passMax = cls.maxInclusive ? value <= cls.max : value < cls.max;
-    if (passMin && passMax) {
-      return cls.color;
+    if (cls.max === null) {
+      if (produktivitas > cls.min) {
+        return cls;
+      }
+    } else if (produktivitas > cls.min && produktivitas <= cls.max) {
+      return cls;
     }
   }
 
-  return classes.length > 0
-    ? classes[classes.length - 1].color
-    : CHOROPLETH_POSITIVE_PALETTE[0];
+  return classes[classes.length - 1];
+}
+
+/** Nilai produksi maksimum (> 0) pada tahun aktif sebagai acuan skala simbol proporsional. */
+export function getMaxProduksiTon(
+  joinedMap: Map<string, JoinedRegionData>,
+): number {
+  let maxVal = 0;
+  for (const region of joinedMap.values()) {
+    if (region.produksi_ton !== null && region.produksi_ton > maxVal) {
+      maxVal = region.produksi_ton;
+    }
+  }
+  return maxVal;
 }
 
 /**
- * Menghitung statistik ringkasan dinamis dari fitur yang telah di-join.
+ * Menghitung jari-jari lingkaran proporsional berbasis LUAS (r ∝ √nilai),
+ * sinkron dengan metode Surface di QGIS Size Assistant.
  */
-export function computeStatistikProvinsi(
-  joined: JoinedKabKotaCollection,
-  selectedYear: number | null,
-  allRows: ProduksiRow[],
-): StatistikProvinsi {
-  let totalWilayahJoined = 0;
+export function calculateProportionalRadius(
+  produksiTon: number | null,
+  maxProduksiTon: number,
+  config: ProportionalSymbolConfig = PROPORTIONAL_SYMBOL_CONFIG,
+): number {
+  if (produksiTon === null || produksiTon <= 0 || maxProduksiTon <= 0) {
+    return 0;
+  }
+  const ratio = Math.min(1, Math.max(0, produksiTon / maxProduksiTon));
+  return (
+    config.minRadiusPx +
+    (config.maxRadiusPx - config.minRadiusPx) * Math.sqrt(ratio)
+  );
+}
+
+/** Membulatkan angka referensi legenda lingkaran ke angka bersih (misal 50, 250, 800). */
+function roundToNiceLegendValue(value: number): number {
+  if (value <= 0) {
+    return 0;
+  }
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  const normalized = value / magnitude;
+
+  let niceFactor = 10;
+  if (normalized < 1.5) {
+    niceFactor = 1;
+  } else if (normalized < 3.5) {
+    niceFactor = magnitude >= 10 ? 2.5 : 2;
+  } else if (normalized < 7.5) {
+    niceFactor = 5;
+  }
+
+  return niceFactor * magnitude;
+}
+
+/**
+ * Membangun 3 tingkatan lingkaran referensi untuk legenda bertingkat (Mode 2: Produksi Ton),
+ * diurutkan dari terbesar ke terkecil agar rapi digambar bertumpuk (*nested circles*).
+ */
+export function buildProportionalLegendItems(
+  maxProduksiTon: number,
+  config: ProportionalSymbolConfig = PROPORTIONAL_SYMBOL_CONFIG,
+): ProportionalLegendItem[] {
+  if (maxProduksiTon <= 0) {
+    return [];
+  }
+
+  const candidates = [
+    maxProduksiTon,
+    roundToNiceLegendValue(maxProduksiTon * 0.3),
+    roundToNiceLegendValue(maxProduksiTon * 0.06),
+  ];
+
+  const uniqueValues: number[] = [];
+  for (const val of candidates) {
+    if (val > 0 && val <= maxProduksiTon && !uniqueValues.includes(val)) {
+      uniqueValues.push(val);
+    }
+  }
+
+  uniqueValues.sort((a, b) => b - a);
+
+  return uniqueValues.map((value) => ({
+    value,
+    label: `${formatNumberId(value, 1)} ton`,
+    radiusPx: calculateProportionalRadius(value, maxProduksiTon, config),
+  }));
+}
+
+/**
+ * Mengurutkan wilayah berproduksi dari terbesar ke terkecil (Descending)
+ * agar lingkaran besar digambar di bawah dan lingkaran kecil tetap mudah diklik di atasnya.
+ */
+export function sortRegionsForProportionalDraw(
+  joinedMap: Map<string, JoinedRegionData>,
+): JoinedRegionData[] {
+  return Array.from(joinedMap.values())
+    .filter((item) => item.produksi_ton !== null && item.produksi_ton > 0)
+    .sort((a, b) => (b.produksi_ton ?? 0) - (a.produksi_ton ?? 0));
+}
+
+/** Menghitung ringkasan statistik dinamis Provinsi Lampung untuk tahun aktif. */
+export function computeYearSummaryStats(
+  joinedMap: Map<string, JoinedRegionData>,
+  tahun: number | null,
+): YearSummaryStats {
+  const regions = Array.from(joinedMap.values());
+  let matchedCount = 0;
   let totalProduksiTon = 0;
   let totalLuasPanenHa = 0;
   let jumlahBerproduksi = 0;
   let jumlahNol = 0;
   let jumlahNull = 0;
-  let wilayahTertinggi: WilayahTertinggi | null = null;
+  let hasDummyData = false;
+  let topProduksi: { nama_kab: string; nilai: number } | null = null;
+  let topProduktivitas: { nama_kab: string; nilai: number } | null = null;
 
-  for (const feature of joined.features) {
-    const props = feature.properties;
-
-    if (props.join_matched) {
-      totalWilayahJoined += 1;
+  for (const region of regions) {
+    if (region.isMatched) {
+      matchedCount += 1;
+    }
+    if (region.status_verifikasi === "dummy") {
+      hasDummyData = true;
     }
 
-    if (props.value_category === "positive" && props.produksi_ton !== null) {
-      jumlahBerproduksi += 1;
-      totalProduksiTon += props.produksi_ton;
-
-      if (
-        wilayahTertinggi === null ||
-        props.produksi_ton > wilayahTertinggi.produksi_ton
-      ) {
-        wilayahTertinggi = {
-          kode_kab: props.kode_kab,
-          nama_kab: props.nama_kab,
-          produksi_ton: props.produksi_ton,
-          luas_panen_ha: props.luas_panen_ha,
-        };
-      }
-    } else if (props.value_category === "zero") {
+    if (region.produksi_ton === null) {
+      jumlahNull += 1;
+    } else if (region.produksi_ton === 0) {
       jumlahNol += 1;
     } else {
-      jumlahNull += 1;
+      jumlahBerproduksi += 1;
+      totalProduksiTon += region.produksi_ton;
+      if (!topProduksi || region.produksi_ton > topProduksi.nilai) {
+        topProduksi = { nama_kab: region.nama_kab, nilai: region.produksi_ton };
+      }
     }
 
-    if (props.luas_panen_ha !== null && props.luas_panen_ha > 0) {
-      totalLuasPanenHa += props.luas_panen_ha;
+    if (region.luas_panen_ha !== null && region.luas_panen_ha > 0) {
+      totalLuasPanenHa += region.luas_panen_ha;
+    }
+
+    if (
+      region.produktivitas_ton_ha !== null &&
+      region.produktivitas_ton_ha > 0
+    ) {
+      if (
+        !topProduktivitas ||
+        region.produktivitas_ton_ha > topProduktivitas.nilai
+      ) {
+        topProduktivitas = {
+          nama_kab: region.nama_kab,
+          nilai: region.produktivitas_ton_ha,
+        };
+      }
     }
   }
 
-  const rowsForYear =
-    selectedYear === null
-      ? allRows
-      : allRows.filter((row) => row.tahun === selectedYear);
-
-  const jumlahBarisDummy = rowsForYear.filter(
-    (row) => row.status_verifikasi === "dummy",
-  ).length;
+  const produktivitasAgregatTonHa =
+    totalLuasPanenHa > 0 ? totalProduksiTon / totalLuasPanenHa : null;
 
   return {
-    tahun: selectedYear,
-    totalWilayahGeo: joined.features.length,
-    totalWilayahJoined,
-    totalProduksiTon: roundDecimal(totalProduksiTon, 3),
-    totalLuasPanenHa: roundDecimal(totalLuasPanenHa, 3),
+    tahun,
+    totalWilayah: regions.length,
+    matchedCount,
+    totalProduksiTon,
+    totalLuasPanenHa,
+    produktivitasAgregatTonHa,
     jumlahBerproduksi,
     jumlahNol,
     jumlahNull,
-    adaDataDummy: jumlahBarisDummy > 0,
-    jumlahBarisDummy,
-    wilayahTertinggi,
+    hasDummyData,
+    topProduksi,
+    topProduktivitas,
   };
 }
