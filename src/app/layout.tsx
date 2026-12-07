@@ -25,7 +25,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Atlas Tematik Bawang Merah — Provinsi Lampung",
+  title: "Peta Bawang Merah — Provinsi Lampung",
   description:
     "WebGIS komparatif 3 skala data spasial (Nominal, Rasio Absolut Produksi, dan Rasio Relatif Produktivitas) bawang merah di 15 kabupaten/kota Provinsi Lampung.",
 };
